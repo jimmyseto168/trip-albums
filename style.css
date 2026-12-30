@@ -1,0 +1,120 @@
+/* ========== 顏色：想換配色改這裡 ========== */
+/* light-dark(淺色模式, 深色模式) */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #1b1210);        /* 頁面背景 */
+  --card: light-dark(#fff3ee, #2a1b17);   /* 旅程卡片 */
+  --ink: light-dark(#241510, #fbeee9);    /* 主要文字 */
+  --soft: light-dark(#6d5149, #cfb0a6);   /* 次要文字 */
+  --line: light-dark(#e6d3cc, #4c342d);   /* 框線 */
+  --link: light-dark(#b5300e, #ff9a7c);   /* 文字按鈕 */
+  --primary: #d63d17;                     /* 頁首、主要按鈕 */
+}
+
+/* ========== 共用 ========== */
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.6 "Noto Sans TC", "PingFang TC", sans-serif;
+  overflow-x: clip;
+}
+
+.container { max-width: 760px; margin: auto; padding-inline: max(16px, 4vw); }
+.hint { margin: 0; color: var(--soft); font-size: 14px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* ========== 按鈕 ========== */
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+
+/* ========== 頁首 ========== */
+header { background: var(--primary); color: #fff; padding-block: 28px; }
+.header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { margin: 0; font-size: 36px; font-weight: 900; line-height: 1.1; }
+header button { background: #fff; border-color: #fff; color: #a52a0b; }
+header :focus-visible { outline-color: #fff; }
+
+/* ========== 提示與錯誤訊息 ========== */
+#note, #error { margin: 0; color: var(--link); font-weight: 700; }
+#note:not(:empty) { padding-top: 16px; }
+
+/* ========== 登入 ========== */
+.account { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 6px; color: var(--soft); font-size: 14px; }
+.account span { overflow-wrap: anywhere; }
+.account button { flex: none; padding: 0; border: 0; color: var(--link); }
+.screen { padding-block: 40px; }
+.screen h2 { margin: 0 0 16px; font-size: 24px; }
+.screen .primary { width: 100%; max-width: 360px; min-height: 52px; font-size: 18px; }
+.screen .hint { margin-top: 16px; }
+.warning { color: var(--link); font-weight: 700; }
+.old-trips { margin-top: 20px; }
+
+/* ========== 表單 ========== */
+form { display: grid; gap: 16px; padding-block: 24px; border-bottom: 1px solid var(--line); }
+form h2 { margin: 0; font-size: 22px; }
+label { display: grid; gap: 4px; font-weight: 700; }
+label small { color: var(--soft); font-size: 14px; font-weight: 400; }
+.date-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+
+input,
+textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid var(--soft);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+textarea { min-height: 110px; margin-block: 8px; }
+
+/* ========== 旅程卡片 ========== */
+#list { display: grid; gap: 18px; padding-block: 24px 56px; }
+article { padding: 20px; border-radius: 14px; background: var(--card); }
+article h2 { margin: 0; font-size: 26px; font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
+.dates { margin: 4px 0 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+/* 「查看相簿」和「建立相簿」 */
+.album-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.album-buttons > * { min-height: 52px; padding-inline: 8px; font-size: 18px; }
+
+/* 按過「建立相簿」後出現的下一步 */
+.next-step { padding: 14px; border: 2px solid var(--primary); border-radius: 10px; }
+.next-step p { margin: 0 0 10px; }
+.next-step button { width: 100%; min-height: 52px; }
+
+/* 卡片底部的小按鈕 */
+.small-actions { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; }
+.small-actions button { padding: 0; border: 0; color: var(--link); }
+
+/* 還沒有旅程時 */
+.empty { padding-block: 48px; text-align: center; }
+.empty h2 { margin: 0 0 6px; font-size: 24px; }
+.empty p { margin: 0; color: var(--soft); }
+
+/* ========== 備份與還原 ========== */
+details { padding-block: 12px 48px; border-top: 1px solid var(--line); }
+summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }

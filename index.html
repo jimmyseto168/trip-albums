@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>旅遊相簿</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+
+  <!-- 頁首 -->
+  <header>
+    <div class="container header-row">
+      <h1>旅遊相簿</h1>
+      <button id="add" type="button" hidden>新增旅程</button>
+    </div>
+  </header>
+
+  <!-- 登入中的帳號 -->
+  <div id="account" class="container account" hidden>
+    <span id="email"></span>
+    <button id="signOut" type="button">登出</button>
+  </div>
+
+  <!-- 讀取中 -->
+  <p id="loading" class="container screen">讀取中…</p>
+
+  <!-- 登入畫面 -->
+  <section id="login" class="container screen" hidden>
+    <h2>登入後查看你的旅程</h2>
+    <p id="inApp" class="warning" hidden>這裡不能用 Google 登入，請改用 Safari 打開這個網址。</p>
+    <button id="signIn" class="primary" type="button">使用 Google 登入</button>
+    <p id="loginError" class="warning" role="alert"></p>
+    <p class="hint">登入後會保存你的 Google 帳號 email、旅程名稱、日期和相簿連結。其他使用者看不到你的旅程，網站管理者可以在後台看到。照片不會上傳到這裡。</p>
+  </section>
+
+  <!-- 已登入，但還沒被加入名單 -->
+  <section id="blocked" class="container screen" hidden>
+    <h2>帳號還沒開通</h2>
+    <p>請把這個 email 傳給網站管理者，開通後再按「重新檢查」：</p>
+    <p><strong id="blockedEmail"></strong></p>
+    <button id="recheck" class="primary" type="button">重新檢查</button>
+  </section>
+
+  <!-- 登入後的主畫面 -->
+  <main id="app" class="container" hidden>
+
+    <!-- 提示訊息，例如「連結已存好」 -->
+    <p id="note" role="status"></p>
+
+    <!-- 舊版存在手機裡的旅程 -->
+    <div id="oldTrips" class="next-step old-trips" hidden>
+      <p id="oldTripsText"></p>
+      <button id="moveOld" class="primary" type="button">存到雲端</button>
+    </div>
+
+    <!-- 新增、編輯旅程的表單，平常隱藏 -->
+    <form id="form" hidden novalidate>
+      <h2 id="formTitle">新增旅程</h2>
+
+      <label for="name">
+        旅程名稱
+        <small>建立共享相簿時，會用這個名稱</small>
+        <input id="name" maxlength="80" autocomplete="off" placeholder="例如 2026東京">
+      </label>
+
+      <div class="date-row">
+        <label for="start">出發日 <input id="start" type="date"></label>
+        <label for="end">回程日 <input id="end" type="date"></label>
+      </div>
+
+      <label for="url">
+        共享相簿連結
+        <small>還沒有就先留空</small>
+        <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://">
+      </label>
+
+      <p id="error" role="alert" hidden></p>
+
+      <div class="button-row">
+        <button id="save" class="primary" type="submit">儲存</button>
+        <button id="cancel" type="button">取消</button>
+      </div>
+    </form>
+
+    <!-- 旅程清單，內容由 app.js 產生 -->
+    <section id="list" aria-label="旅程清單"></section>
+
+    <!-- 備份與還原 -->
+    <details>
+      <summary>備份與還原</summary>
+      <p class="hint">旅程存在雲端。想多留一份的話，按「拷貝備份」後貼到備忘錄；要還原時，把備份貼到下面。</p>
+      <label for="backup">備份內容 <textarea id="backup" autocomplete="off"></textarea></label>
+      <div class="button-row">
+        <button id="copyBackup" type="button">拷貝備份</button>
+        <button id="restore" type="button">還原</button>
+      </div>
+      <p id="backupMessage" class="hint" role="status"></p>
+    </details>
+
+  </main>
+</body>
+</html>

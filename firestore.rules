@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// 整份貼到 Firebase 的 Firestore Database >「規則」，再按「發布」
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 這個人的 email 有沒有在 members 名單裡
+    function isMember() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/members/$(request.auth.token.email.lower()));
+    }
+
+    // 旅程只能有這四個欄位，而且格式要正確
+    function isTrip(trip) {
+      return trip.keys().hasOnly(['name', 'start', 'end', 'url'])
+        && trip.keys().hasAll(['name', 'start', 'end', 'url'])
+        && trip.name is string && trip.name.size() > 0 && trip.name.size() <= 80
+        && trip.start is string && trip.start.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && trip.end is string && trip.end.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && trip.url is string && trip.url.size() <= 2000
+        && (trip.url == '' || trip.url.matches('https://.*'));
+    }
+
+    // 每個人只能讀寫自己資料夾裡的旅程
+    match /users/{userId}/trips/{tripId} {
+      allow read, delete: if isMember() && request.auth.uid == userId;
+      allow create, update: if isMember() && request.auth.uid == userId && isTrip(request.resource.data);
+    }
+
+    // 其他位置（包含 members 名單）沒有寫規則，所以網頁一律不能讀寫
+  }
+}

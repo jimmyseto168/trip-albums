@@ -29,7 +29,9 @@ const slash = s => s.replaceAll('-', '/');
 const short = s => `${+s.slice(5, 7)}/${+s.slice(8)}（${'日一二三四五六'[new Date(utc(s)).getUTCDay()]}）`;
 const safeUrl = s => { try { const u = new URL(s); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
 const RATING = '評分(幾個痣痣)';
-const stars = n => el('span', {className: 'stars', role: 'img', 'aria-label': `${n} 分，滿分 5 分`}, el('span', {className: 'bar', style: `--f:${n * 20}%`, textContent: '★★★★★'}), ` ${n}`);
+// 評分用 5 顆痣，依小數比例填滿
+const moleFill = (n, i) => Math.min(1, Math.max(0, n - i)) * 100 + '%';
+const stars = n => el('span', {className: 'stars', role: 'img', 'aria-label': `${n} 分，滿分 5 分`}, [0, 1, 2, 3, 4].map(i => el('i', {className: 'mole', style: `--f:${moleFill(n, i)}`})), el('b', {textContent: n}));
 const countryName = c => COUNTRIES[c] || '未分類';
 const TYPES = {shop: '店家', sight: '景點'};
 const typeName = p => p.type === 'move' ? '交通' : TYPES[p.type];   // move 是從待辦的「交通方式」加進行程的
@@ -249,10 +251,10 @@ function field(f, value, value2) {
   }
   if (f.type === 'stars') {
     const input = el('input', {id, type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '例如 4.2', maxLength: 4, value: value || ''}), box = el('div', {className: 'rate'});
-    const paint = () => { const n = readRating(input.value) || 0; [...box.children].forEach((b, i) => b.style.setProperty('--f', Math.min(1, Math.max(0, n - i)) * 100 + '%')); };
-    for (let n = 1; n <= 5; n++) box.append(el('button', {type: 'button', textContent: '★', 'aria-label': `${n} 分`, onclick: () => { input.value = n; paint(); }}));
+    const paint = () => { const n = readRating(input.value) || 0; [...box.children].forEach((b, i) => b.firstChild.style.setProperty('--f', moleFill(n, i))); };
+    for (let n = 1; n <= 5; n++) box.append(el('button', {type: 'button', 'aria-label': `${n} 分`, onclick: () => { input.value = n; paint(); }}, el('i', {className: 'mole'})));
     input.oninput = paint; input.repaint = paint; paint();
-    return el('div', {className: 'field'}, el('label', {htmlFor: id}, f.label, el('small', {textContent: '0 到 5，可以有小數，也可以直接點星星'})), el('div', {className: 'ratebox'}, input, box));
+    return el('div', {className: 'field'}, el('label', {htmlFor: id}, f.label, el('small', {textContent: '0 到 5，可以有小數，也可以直接點痣痣'})), el('div', {className: 'ratebox'}, input, box));
   }
   let input;
   if (f.type === 'select') input = el('select', {id}, f.options.map(([v, t]) => el('option', {value: v, textContent: t})));
@@ -264,9 +266,9 @@ function field(f, value, value2) {
 }
 // rows：欄位陣列，巢狀陣列代表並排。check 回傳錯誤文字，submit 執行儲存。
 function openForm({title, rows, values = {}, check, submit, extra, remove, saveText = '儲存'}) {
-  const all = rows.filter(Boolean).flat().filter(f => f.type !== 'head').flatMap(f => f.type === 'range' ? [{...f, label: f.startLabel}, {k: f.end, label: f.endLabel, need: f.need, open: f.k}] : f), err = el('p', {className: 'err', role: 'alert', hidden: true}), ok = el('button', {type: 'submit', className: 'main', textContent: saveText});
+  const all = rows.filter(Boolean).flatMap(r => r.more ? r.rows : [r]).filter(Boolean).flat().filter(f => f.type !== 'head').flatMap(f => f.type === 'range' ? [{...f, label: f.startLabel}, {k: f.end, label: f.endLabel, need: f.need, open: f.k}] : f), err = el('p', {className: 'err', role: 'alert', hidden: true}), ok = el('button', {type: 'submit', className: 'main', textContent: saveText});
   const form = el('form', {noValidate: true}, el('h2', {id: 'dlgTitle', textContent: title}),
-    rows.filter(Boolean).map(r => Array.isArray(r) ? el('div', {className: 'two'}, r.map(f => field(f, values[f.k]))) : field(r, values[r.k], values[r.end])),
+    rows.filter(Boolean).map(function line(r) { return r.more ? el('details', {className: 'morefields'}, el('summary', {textContent: r.more}), el('div', {}, r.rows.filter(Boolean).map(line))) : Array.isArray(r) ? el('div', {className: 'two'}, r.map(f => field(f, values[f.k]))) : field(r, values[r.k], values[r.end]); }),
     err, el('div', {className: 'row'}, ok, btn('取消', () => $('dlg').close()), remove && btn(remove.text, remove.run, 'text')));
   form.oninput = () => { err.hidden = true; };
   form.onsubmit = async e => {
@@ -275,7 +277,7 @@ function openForm({title, rows, values = {}, check, submit, extra, remove, saveT
     const miss = all.find(f => f.need && !v[f.k]);
     const bad = miss ? `請填${miss.label}。` : check?.(v) || '';
     err.textContent = bad; err.hidden = !bad;
-    if (bad) { if (miss) { const at = $('f-' + (miss.open || miss.k)); at.reveal ? at.reveal() : at.focus(); } return; }
+    if (bad) { for (const d of form.querySelectorAll('.morefields')) if (!miss || d.contains($('f-' + miss.k))) d.open = true; if (miss) { const at = $('f-' + (miss.open || miss.k)); at.reveal ? at.reveal() : at.focus(); } return; }
     ok.disabled = true;
     if (await submit(v)) $('dlg').close(); else { ok.disabled = false; err.textContent = '儲存失敗，內容還在，請再試一次。'; err.hidden = false; }
   };
@@ -283,6 +285,11 @@ function openForm({title, rows, values = {}, check, submit, extra, remove, saveT
   if (extra) extra(form);
   if (!$('dlg').open) $('dlg').showModal();
   $('dlg').scrollTop = 0;
+}
+// 次要動作的選單：items 是 [文字, 要做的事]
+function menu(title, items) {
+  $('dlg').replaceChildren(el('div', {className: 'sheet menu'}, el('h2', {id: 'dlgTitle', textContent: title}), items.map(([text, run, main]) => btn(text, () => { $('dlg').close(); run(); }, main ? 'main' : '')), btn('關閉', () => $('dlg').close(), 'text')));
+  $('dlg').showModal(); $('dlg').scrollTop = 0;
 }
 const open = (name, ...args) => { dialogNow = [name, ...args]; forms[name](...args); };
 $('dlg').addEventListener('close', () => { dialogNow = null; });
@@ -324,15 +331,15 @@ const forms = {
   },
 
   // 新增或編輯店家、景點
-  place(tripId, visitId) {
+  place(tripId, visitId, date) {
     if (visitId) { forms.visit(visitId); return; }
     const t = get('trips', tripId), v = visitId && get('visits', visitId), p = v && get('places', v.placeId), first = p ? '' : cityList(t)[0] || '';
     openForm({
-      title: p ? '編輯地點' : '新增行程', values: p ? {...p, placeId: p.id} : {type: 'shop', city: first, costs: [blankCost(t)]},
+      title: p ? '編輯地點' : '新增行程', values: p ? {...p, placeId: p.id} : {type: 'shop', city: first, date: date ?? (phase(t) === 'during' ? today() : ''), costs: [blankCost(t)]},
       rows: [{k: 'placeId', type: 'hidden'}, {k: 'name', label: '名稱', need: 1, hint: !p ? '導航會用這個名稱搜尋 Google 地圖' : p && doneAt(p.id).some(x => x.tripId !== tripId) ? '其他旅程裡的這個地點也會一起更新' : ''},
-        [{k: 'type', label: '類型', type: 'select', options: Object.entries(TYPES)}, {k: 'city', label: '城市'}],
-        ...(p ? [] : [[{k: 'date', label: '哪一天', type: 'select', options: [['', '先放口袋清單'], ...dayOptions(t)]}, {k: 'time', label: '時間', type: 'time'}]]),
-        {k: 'memo', label: '備註', type: 'textarea'}, {type: 'head', label: '花費'}, {k: 'costs', label: '', type: 'costs', trip: t, single: true}],
+        ...(p ? [] : [[{k: 'date', label: '哪一天', type: 'select', options: [['', '先放口袋清單'], ...dayOptions(t)]}, {k: 'time', label: '時間（選填）', type: 'time'}]]),
+        {more: '更多：類型、城市、備註、花費', rows: [[{k: 'type', label: '類型', type: 'select', options: Object.entries(TYPES)}, {k: 'city', label: '城市'}],
+          {k: 'memo', label: '備註', type: 'textarea'}, {k: 'costs', label: '', type: 'costs', trip: t, single: true}]}],
       check: x => x.time && !x.date && !p ? '填了時間，請一起選哪一天。' : costsError(x.costs, true),
       submit: async x => {
         const {placeId, date = '', time = '', costs, ...info} = x;
@@ -556,14 +563,14 @@ function settleText(t) {
 }
 // 一條待辦：名稱、內容，已排進行程的再加上時間
 const todoText = (b, v) => [b.title, v?.date && [short(v.date), v.time].filter(Boolean).join(' '), b.memo].filter(Boolean).join('\n');
-const placesText = (title, list) => list.length ? [title, ...list.map((p, i) => { const a = average(p), note = doneAt(p.id).find(v => v.note)?.note; return `${i + 1}. ${p.name}（${[p.city, typeName(p)].filter(Boolean).join('，')}）${a ? ` ★${+a.toFixed(1)}` : ''}${note ? `\n「${note.replace(/\s*\n\s*/g, ' ')}」` : ''}`; })].join('\n') : '';
+const placesText = (title, list) => list.length ? [title, ...list.map((p, i) => { const a = average(p), note = doneAt(p.id).find(v => v.note)?.note; return `${i + 1}. ${p.name}（${[p.city, typeName(p)].filter(Boolean).join('，')}）${a ? ` 評分 ${+a.toFixed(1)}` : ''}${note ? `\n「${note.replace(/\s*\n\s*/g, ' ')}」` : ''}`; })].join('\n') : '';
 const todosOf = (t, k) => S.bookings.filter(b => b.tripId === t.id && b.kind === k).sort((a, b) => (a.at || 0) - (b.at || 0));
 
 /* ---------- 地點統計 ---------- */
 const average = p => { const r = doneAt(p.id).map(v => v.rating).filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0; };
 const score = p => average(p) * 100 + doneAt(p.id).length;
-const pastLine = p => { const d = doneAt(p.id), a = average(p); return [a && `★ ${+a.toFixed(1)}`, `${d.length} 次`, slash(d[0].date.slice(0, 7))].filter(Boolean).join('，'); };
-const mapLink = (p, text = '導航') => el('a', {className: 'btn', target: '_blank', rel: 'noopener', textContent: text,
+const pastLine = p => { const d = doneAt(p.id), a = average(p); return [a && `評分 ${+a.toFixed(1)}`, `${d.length} 次`, slash(d[0].date.slice(0, 7))].filter(Boolean).join('，'); };
+const mapLink = (p, text = '導航', cls = '') => el('a', {className: 'btn ' + cls, target: '_blank', rel: 'noopener', textContent: text,
   href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.name || p.title)});   // 一律用名稱搜尋
 
 /* ---------- 畫面 ---------- */
@@ -590,20 +597,55 @@ const nextTrip = list => list.find(t => phase(t) === 'during') || list.filter(t 
 // 其他旅程：明信片正面
 const tripRow = t => el('li', {}, el('a', {className: 'front', href: '#trip-' + t.id}, picture(tripStamp(t)), el('span', {className: 'caption'}, el('b', {textContent: t.name}), el('span', {className: 'num', textContent: phase(t) === 'after' ? `${t.start.slice(0, 4)}年${+t.start.slice(5, 7)}月` : soonText(t)}))));
 
+// 旅行中：今天的行程、下一站
+function todayCard(t) {
+  const d = today(), now = new Date().getHours() * 60 + new Date().getMinutes(), left = byDay(t.id, d).filter(v => v.status !== 'done');
+  const next = left.find(v => !v.time || toMin(v.time) + (v.mins || 60) > now) || left[0], place = next && get('places', next.placeId);
+  const rows = byDay(t.id, d).map(v => ({time: v.time, node: el('li', {className: v === next ? 'now' : ''}, el('time', {className: 'num', textContent: v.time || ''}), el('a', {className: 'openlink', href: '#visit-' + v.id, textContent: get('places', v.placeId).name}), v.status === 'done' ? el('span', {className: 'soft', textContent: '去過'}) : v !== next && v.time && toMin(v.time) < now ? btn('補記去過', () => open('done', v.id), 'small') : null)}));   // 時間過了還沒標記的，可以直接補
+  for (const e of events(t, d)) {
+    const at = e.pos === 'first' ? 0 : e.time ? rows.findIndex(r => r.time && r.time > e.time) : -1;
+    rows.splice(at < 0 ? rows.length : at, 0, {time: e.time, node: el('li', {}, el('time', {className: 'num', textContent: e.time}), el('button', {type: 'button', className: 'openlink', textContent: e.text, onclick: () => open('booking', t.id, e.b.kind, e.b.id)}))});
+  }
+  return el('section', {className: 'book today'},
+    el('div', {className: 'between top'}, el('div', {}, el('h2', {}, el('a', {href: '#trip-' + t.id, textContent: t.name})), el('p', {className: 'num', textContent: `今天是第 ${gap(t.start, d) + 1} 天，${short(d)}`})), stamp(tripStamp(t))),
+    next ? el('div', {className: 'nextstop'}, el('p', {className: 'num', textContent: `下一站${next.time ? `　${next.time}` : ''}`}), el('h3', {textContent: place.name}), place.memo && soft(place.memo),
+      el('div', {className: 'row'}, place.type !== 'move' && mapLink(place, '導航', 'main'), btn('去過了', () => open('done', next.id)))) : el('div', {className: 'nextstop'}, el('h3', {textContent: rows.length ? '今天的行程都走完了' : '今天還沒安排行程'})),
+    rows.length > 0 && el('ul', {className: 'list'}, rows.map(r => r.node)),
+    el('div', {className: 'row'}, btn('記花費', () => open('expense', t.id), 'small'), btn('新增行程', () => open('place', t.id, '', d), 'small'), el('a', {className: 'btn small', href: '#trip-' + t.id, textContent: '整趟行程'})));
+}
+
+// 首頁搜尋：旅程、地點、心得
+let query = '';
+function searchAll(q) {
+  const has = (...a) => a.join(' ').toLowerCase().includes(q);
+  const trips = S.trips.filter(t => has(t.name, t.cities, countryName(t.country), t.note)).sort(newest);
+  const places = S.places.map(p => ({p, all: S.visits.filter(v => v.placeId === p.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''))})).filter(x => x.all.length && has(x.p.name, x.p.city, x.p.memo, countryName(x.p.country), ...x.all.map(v => v.note))).sort((a, b) => score(b.p) - score(a.p));
+  if (!trips.length && !places.length) return [soft(`找不到「${query.trim()}」，換個字試試看。`)];
+  return [trips.length > 0 && el('section', {}, el('h2', {textContent: `旅程 ${trips.length}`}), el('ul', {className: 'cards'}, trips.map(tripRow))),
+    places.length > 0 && el('section', {}, el('h2', {textContent: `地點 ${places.length}`}), el('ul', {className: 'list'}, places.map(({p, all}) => {
+      const v = all.find(v => v.note.toLowerCase().includes(q)) || all[0], been = doneAt(p.id).length;
+      return el('li', {}, el('a', {className: 'openlink', href: '#visit-' + v.id}, el('h3', {textContent: p.name})), soft([p.city || countryName(p.country), get('trips', v.tripId)?.name, been ? pastLine(p) : v.date ? '還沒去' : '口袋清單'].filter(Boolean).join('，')), v.note && el('p', {textContent: `「${v.note}」`}));
+    })))].filter(Boolean);
+}
+
 function home() {
   const next = nextTrip(S.trips), codes = [...new Set([...S.trips].sort(newest).map(t => t.country || ''))];
   const rest = S.trips.filter(t => t !== next), later = rest.filter(t => phase(t) !== 'after').sort((a, b) => a.start.localeCompare(b.start)), past = rest.filter(t => phase(t) === 'after').sort(newest);
-  head('時光行李箱', {action: btn('新增旅程', () => open('trip'), 'main')});
+  head('時光行李箱', {action: btn('新增旅程', () => open('trip'), next && phase(next) === 'during' ? '' : 'main')});
   if (!S.trips.length) return [el('section', {}, el('h2', {textContent: '還沒有旅程'}), soft('按右上角「新增旅程」，寫下你的第一張明信片。'))];
   const visited = new Map(); for (const t of S.trips) if (t.country && t.start <= today()) visited.set(t.country, (visited.get(t.country) || 0) + 1);
-  return [next && el('section', {}, postcard(next)),
+  const box = el('input', {id: 'q', type: 'search', value: query, placeholder: '找旅程、地點、城市或心得', 'aria-label': '搜尋所有旅程、地點和心得', autocomplete: 'off', enterKeyHint: 'search', onfocus: () => { if (box.getBoundingClientRect().top > 120) scrollTo({top: scrollY + box.getBoundingClientRect().top - 14, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }}), found = el('div', {className: 'stack', 'aria-live': 'polite'});
+  const usual = el('div', {className: 'stack'},
     el('section', {}, el('h2', {textContent: '我的地球'}), globe({el, visited, names: COUNTRIES, focus: (next || [...S.trips].sort(newest)[0]).country, onPick: code => { location.hash = 'country-' + code; }})),
     later.length > 0 && el('section', {}, el('h2', {textContent: '之後的旅程'}), el('ul', {className: 'cards'}, later.map(tripRow))),
     past.length > 0 && el('section', {}, el('h2', {textContent: '寄給自己的回憶'}), el('ul', {className: 'cards'}, past.map(tripRow))),
     el('section', {}, el('h2', {textContent: '郵票冊'}), el('div', {className: 'album'}, codes.map(c => {
       const n = S.trips.filter(t => (t.country || '') === c).length;
       return el('a', {href: '#country-' + (c || 'none')}, stamp(countryStamp(c)), el('span', {}, el('b', {textContent: countryName(c)}), `${n} 趟旅程`));
-    })))];
+    }))));
+  const run = () => { query = box.value; const q = query.trim().toLowerCase(); usual.hidden = !!q; found.hidden = !q; found.replaceChildren(...(q ? searchAll(q) : [])); };
+  box.oninput = run; run();
+  return [next && (phase(next) === 'during' ? todayCard(next) : el('section', {}, postcard(next))), el('div', {className: 'search'}, box), found, usual];
 }
 
 // 一個國家裡去過和即將去的城市：來自旅程的「城市」欄位，以及已排入或去過的地點
@@ -644,40 +686,41 @@ function country(c) {
     soft(`${slash(pick.date)}，${get('places', pick.placeId).name}`), el('q', {textContent: pick.note}), pick.rating ? stars(pick.rating) : null);
   const days = gone.reduce((n, t) => n + gap(t.start, t.end < today() ? t.end : today()) + 1, 0);
   const years = [...new Set(trips.map(t => t.start.slice(0, 4)))];
-  const found = el('div'), search = el('input', {id: 'q', type: 'search', placeholder: '找店家、景點、城市或心得', 'aria-label': '搜尋去過的地點'}), type = el('select', {id: 'qt', 'aria-label': '地點類型'}, el('option', {value: '', textContent: '全部類型'}), Object.entries(TYPES).map(([v, t]) => el('option', {value: v, textContent: t})));
-  let shown = [];   // 目前列出來的地點，複製時只複製這些
-  const list = () => {
-    const q = search.value.trim().toLowerCase();
-    const hit = places.filter(p => (!type.value || p.type === type.value) && (!q || [p.name, p.city, p.memo, ...doneAt(p.id).map(v => v.note)].join(' ').toLowerCase().includes(q)));
-    const show = shown = q || type.value ? hit : hit.slice(0, 5);
-    found.replaceChildren(show.length ? el('ul', {className: 'list'}, show.map(p => el('li', {className: 'between'}, el('div', {}, el('h3', {textContent: p.name}), el('p', {className: 'soft num', textContent: [p.city, TYPES[p.type], pastLine(p)].filter(Boolean).join('，')})), mapLink(p, '地圖')))) : soft(places.length ? '沒有符合的地點。' : '按過「去過」的地點會出現在這裡。'));
-  };
-  search.oninput = type.onchange = list; list();
+  // 先列 5 個，要看全部再展開；複製時只複製列出來的
+  const found = el('div', {className: 'stack tight'}); let shown = places.slice(0, 5);
+  const list = () => found.replaceChildren(...(places.length ? [el('ul', {className: 'list'}, shown.map(p => el('li', {className: 'between'}, el('div', {}, el('h3', {textContent: p.name}), el('p', {className: 'soft num', textContent: [p.city, TYPES[p.type], pastLine(p)].filter(Boolean).join('，')})), mapLink(p, '地圖', 'small')))), ...(shown.length < places.length ? [el('div', {}, btn(`看全部 ${places.length} 個`, () => { shown = places; list(); }))] : [])] : [soft('按過「去過」的地點會出現在這裡。')]));
+  list();
   // 順序：地圖、每一趟、統計、評分最高的地點，最後是隨機一則心得
   return [map,
     el('section', {}, el('h2', {textContent: '每一趟'}), years.map((y, i) => el('details', {open: i < 2}, el('summary', {textContent: `${y} 年`}), el('ul', {className: 'cards'}, trips.filter(t => t.start.startsWith(y)).map(tripRow))))),
     el('dl', {className: 'stats num'}, [['趟旅程', gone.length], ['天', days], ['個城市', new Set(places.map(p => p.city).filter(Boolean)).size], ['個地點', places.length]].map(([k, n]) => el('div', {}, el('dt', {textContent: k}), el('dd', {textContent: n})))),
-    el('section', {}, el('div', {className: 'between'}, el('h2', {textContent: '評分最高的地點'}), places.length > 0 && copyBtn('複製', '推薦地點', () => placesText(`${countryName(code)}推薦地點`, shown))), el('div', {className: 'two'}, search, type), found),
+    el('section', {}, el('div', {className: 'between'}, el('h2', {textContent: '評分最高的地點'}), places.length > 0 && copyBtn('複製', '推薦地點', () => placesText(`${countryName(code)}推薦地點`, shown), 'small')), found),
     pick && el('section', {}, quote)];
 }
 
+const moreBtn = (title, items) => { const b = btn('⋯', () => menu(title, items()), 'small dots'); b.setAttribute('aria-label', '更多動作'); return b; };
 function trip(t) {
   const ph = phase(t);
   if (!tab) tab = {before: 'info', during: 'plan', after: 'memory'}[ph];
-  head(t.name, {back: ['#country-' + (t.country || 'none'), countryName(t.country)], sub: range(t), soon: soonText(t), art: el('div', {className: 'postage'}, stamp(tripStamp(t)), postmark(t.start, '啟程')), action: btn('編輯', () => open('trip', t.id)), tabs: [['info', '總覽'], ['plan', '行程'], ['memory', '回憶']]});
+  head(t.name, {back: backTo('#trip-' + t.id, ['#home', '首頁']), sub: range(t), soon: soonText(t), art: el('div', {className: 'postage'}, stamp(tripStamp(t)), postmark(t.start, '啟程')), action: el('div', {className: 'row'}, btn('編輯', () => open('trip', t.id), 'small'), moreBtn(t.name, () => [['匯出 PDF', () => exportSheet(t)], ['複製行程', () => copyPlan(t)]])), tabs: [['info', '總覽'], ['plan', '行程'], ['memory', '回憶']]});
   return {info, plan, memory}[tab](t);
 }
 
 // copy：這一列要不要有複製按鈕
 const facts = rows => el('dl', {className: 'fact'}, rows.filter(r => r[1]).flatMap(([k, v, copy]) => [el('dt', {textContent: k}), copy ? el('dd', {className: 'between'}, el('span', {textContent: v}), copyBtn('複製', k, () => v, 'small')) : el('dd', {textContent: v})]));
+const opened = new Set();   // 展開中的機票和飯店
 function bookingCard(b) {
   const due = b.cancel, left = due && gap(today(), due), file = safeUrl(b.link);
-  return el('article', {className: 'book ' + b.kind},
-    b.kind === 'flight' ? el('div', {className: 'fly num'}, el('div', {}, b.from, el('b', {textContent: b.time}), short(b.date)), el('span', {textContent: '→', 'aria-label': '飛往', role: 'img'}), el('div', {}, b.to, el('b', {textContent: b.endTime}), short(b.endDate)))
-      : el('div', {}, el('div', {className: 'between'}, el('h3', {textContent: b.title}), copyBtn('複製', '飯店名稱', () => b.title, 'small')), el('p', {className: 'num', textContent: `${short(b.date)} 入住，${short(b.endDate)} 退房，${gap(b.date, b.endDate)} 晚`})),
-    facts([['航班', b.kind === 'flight' && [b.airline, b.title].filter(Boolean).join(' ')], [b.kind === 'flight' ? '訂位代號' : '訂單編號', b.code, true], ['行李', b.bag], ['金額', S.expenses.filter(e => e.bookingId === b.id).map(e => `${money(e.amount, e.currency)}，${nameIn(get('trips', b.tripId), e.payer)}先付`)[0] || '還沒填'], ['備註', b.memo]]),
+  // 平常只顯示一行重點，點開才看細節
+  const card = el('details', {className: 'book ' + b.kind, open: opened.has(b.id), ontoggle: () => { card.open ? opened.add(b.id) : opened.delete(b.id); }});
+  card.append(el('summary', {}, el('div', {}, el('b', {textContent: b.kind === 'flight' ? `${b.from} → ${b.to}` : b.title}), el('span', {className: 'num', textContent: b.kind === 'flight' ? `${short(b.date)} ${b.time}，${b.title}` : `${short(b.date)} 到 ${short(b.endDate)}，${gap(b.date, b.endDate)} 晚`}),
+      due && left >= 0 && left <= 7 && el('span', {className: 'warn', textContent: left ? `免費取消剩 ${left} 天` : '今天是免費取消最後一天'}))),
+    el('div', {className: 'inside'}, ...[b.kind === 'flight' ? el('div', {className: 'fly num'}, el('div', {}, b.from, el('b', {textContent: b.time}), short(b.date)), el('span', {textContent: '→', 'aria-label': '飛往', role: 'img'}), el('div', {}, b.to, el('b', {textContent: b.endTime}), short(b.endDate)))
+      : null,
+    facts([['飯店名稱', b.kind === 'hotel' && b.title, true], ['航班', b.kind === 'flight' && [b.airline, b.title].filter(Boolean).join(' ')], [b.kind === 'flight' ? '訂位代號' : '訂單編號', b.code, true], ['行李', b.bag], ['金額', S.expenses.filter(e => e.bookingId === b.id).map(e => `${money(e.amount, e.currency)}，${nameIn(get('trips', b.tripId), e.payer)}先付`)[0] || '還沒填'], ['備註', b.memo]]),
     due && left >= 0 && el('p', {className: left <= 7 ? 'warn' : 'soft', textContent: `取消期限 ${short(due)}，${left ? `還有 ${left} 天` : '就是今天'}`}),
-    el('div', {className: 'row'}, b.kind === 'hotel' && mapLink(b), file && el('a', {className: 'btn', href: file, target: '_blank', rel: 'noopener', textContent: '附件'}), b.kind === 'flight' ? copyBtn('複製航班', '航班資訊', () => flightText(b)) : copyBtn('複製住宿', '住宿資訊', () => hotelText(b)), btn('編輯', () => open('booking', b.tripId, b.kind, b.id), 'text')));
+    el('div', {className: 'row'}, b.kind === 'hotel' && mapLink(b), file && el('a', {className: 'btn', href: file, target: '_blank', rel: 'noopener', textContent: '附件'}), b.kind === 'flight' ? copyBtn('複製航班', '航班資訊', () => flightText(b)) : copyBtn('複製住宿', '住宿資訊', () => hotelText(b)), btn('編輯', () => open('booking', b.tripId, b.kind, b.id)))].filter(Boolean)));
+  return card;
 }
 const album = t => albumButton(t, {el, btn, started: t.start <= today(), onLink: () => pasteLink(t.id)});
 // 剪貼簿裡有 iCloud 相簿連結就直接存；讀不到或不是相簿連結，改用表單貼上
@@ -695,18 +738,18 @@ function todoRow(b) {
   return el('li', {className: 'todo' + (b.done ? ' done' : '')},
     el('label', {}, el('input', {type: 'checkbox', checked: !!b.done, onchange: async e => { const on = e.target.checked; if (!await save([put('bookings', {...get('bookings', b.id), done: on})])) e.target.checked = !on; }}),
       el('span', {}, el('b', {textContent: b.title}), b.memo && el('span', {className: 'soft', textContent: b.memo}), spent.length > 0 && el('span', {className: 'num', textContent: spent.map(e => `${money(e.amount, e.currency)}，${nameIn(get('trips', b.tripId), e.payer)}先付`).join('；')}))),
-    el('div', {className: 'act'}, btn('編輯', () => open('todo', b.tripId, b.kind, b.id), 'text'), copyBtn('複製', `「${b.title}」`, () => todoText(b, v), 'small')),
+    el('div', {className: 'act'}, btn('編輯', () => open('todo', b.tripId, b.kind, b.id), 'small'), copyBtn('複製', `「${b.title}」`, () => todoText(b, v), 'small')),
     (v || file) && el('div', {className: 'row'}, v && el('a', {href: '#visit-' + v.id, textContent: v.date ? `已加入行程，${short(v.date)}${v.time ? ' ' + v.time : ''}` : '已放進口袋清單'}), file && el('a', {href: file, target: '_blank', rel: 'noopener', textContent: '附件'})));
 }
 function info(t) {
   const all = S.bookings.filter(b => b.tripId === t.id).sort((a, b) => ((a.date || '9') + (a.time || '')).localeCompare((b.date || '9') + (b.time || ''))), v = visitsOf(t.id);
-  return [el('div', {}, btn('匯出 PDF', () => exportSheet(t), 'main')),
-    el('section', {}, el('h2', {textContent: '相簿'}), album(t)),
-    el('section', {}, el('h2', {textContent: '行程進度'}), el('p', {textContent: `口袋清單 ${v.filter(x => x.status === 'want').length} 個，已排入 ${v.filter(x => x.status === 'planned').length} 個，去過 ${v.filter(x => x.status === 'done').length} 個`}), el('div', {}, btn('看行程', () => { tab = 'plan'; draw(); }))),
-    ...Object.entries(KINDS).map(([k, n]) => { const list = all.filter(b => b.kind === k); return el('section', {}, el('div', {className: 'between'}, el('h2', {textContent: n}), el('div', {className: 'row'}, k === 'flight' && btn('匯入 PDF', () => pickTicket(t)), btn('新增' + n, () => open('booking', t.id, k)))), list.length ? list.map(bookingCard) : soft('還沒有資料。')); }),
-    el('section', {className: 'todos'}, el('h2', {textContent: '其他待辦事項'}), Object.entries(TODOS).map(([k, n]) => {
+  const todos = all.filter(b => TODOS[b.kind]);
+  return [el('section', {}, el('h2', {textContent: '相簿'}), album(t)),
+    el('section', {}, el('h2', {textContent: '行程進度'}), el('p', {className: 'num', textContent: `口袋清單 ${v.filter(x => x.status === 'want').length} 個，已排入 ${v.filter(x => x.status === 'planned').length} 個，去過 ${v.filter(x => x.status === 'done').length} 個`})),
+    ...Object.entries(KINDS).map(([k, n]) => { const list = all.filter(b => b.kind === k); return el('section', {}, el('div', {className: 'between'}, el('h2', {textContent: n}), el('div', {className: 'row'}, k === 'flight' && btn('匯入 PDF', () => pickTicket(t), 'small'), btn('新增' + n, () => open('booking', t.id, k), 'small'))), list.length ? list.map(bookingCard) : soft('還沒有資料。')); }),
+    el('section', {className: 'todos'}, el('div', {className: 'between'}, el('h2', {textContent: '其他待辦事項'}), todos.length > 0 && el('b', {className: 'num progress', textContent: `完成 ${todos.filter(b => b.done).length}/${todos.length}`})), Object.entries(TODOS).map(([k, n]) => {
       const list = todosOf(t, k);
-      return el('div', {className: 'todogroup'}, el('div', {className: 'between'}, el('h3', {textContent: n}), el('button', {type: 'button', textContent: '新增', 'aria-label': '新增' + n, onclick: () => open('todo', t.id, k)})), list.length > 0 && el('ul', {className: 'list'}, list.map(todoRow)));
+      return el('div', {className: 'todogroup'}, el('div', {className: 'between'}, el('h3', {textContent: n}), el('button', {type: 'button', className: 'small', textContent: '新增', 'aria-label': '新增' + n, onclick: () => open('todo', t.id, k)})), list.length > 0 && el('ul', {className: 'list'}, list.map(todoRow)));
     }))];
 }
 
@@ -764,7 +807,7 @@ function visitItem(v, i, n) {
   return el('li', {className: 'item' + (v.status === 'done' ? ' is-done' : '')}, el('time', {className: 'num', textContent: v.time || ''}),
     el('div', {}, el('div', {className: 'between'}, visitLink(v, p.name), v.status === 'done' && postmark(v.date, '去過', 'been'), el('div', {className: 'move'}, el('button', {type: 'button', textContent: '↑', 'aria-label': `${p.name} 往前移`, disabled: i === 0, onclick: () => move(v, -1)}), el('button', {type: 'button', textContent: '↓', 'aria-label': `${p.name} 往後移`, disabled: i === n - 1, onclick: () => move(v, 1)}))),
       soft([typeName(p), p.city, p.memo].filter(Boolean).join('，')), before.length > 0 && soft(`以前去過 ${before.length} 次，上次 ${slash(before[0].date)}`), spent.length > 0 && soft(`花費 ${spent.map(e => money(e.amount, e.currency)).join('＋')}`),
-      el('div', {className: 'row'}, p.type !== 'move' && mapLink(p), v.status !== 'done' && btn('去過', () => open('done', v.id), 'main'))));
+      el('div', {className: 'row'}, p.type !== 'move' && mapLink(p, '導航', 'small'), v.status !== 'done' && btn('去過', () => open('done', v.id), 'small'))));
 }
 
 // 行程頁：日曆（可拖拉）或清單
@@ -797,7 +840,7 @@ function planCalendar(t) {
       const changes = date ? schedule({...v, status: v.status === 'done' ? 'done' : 'planned'}, date, time) : [put('visits', {...v, status: 'want', date: '', time: ''})];
       if (await save(changes)) toast(date ? `${get('places', v.placeId).name}：${name(date)} ${time || '未定時間'}` : '已放回口袋清單', () => save(before));
     }});
-  const pocket = el('section', {className: 'pocket'}, el('div', {className: 'between'}, el('h2', {textContent: `口袋清單 ${want.length}`}), btn('新增行程', () => open('place', t.id), 'main')),
+  const pocket = el('section', {className: 'pocket'}, el('div', {className: 'between'}, el('h2', {textContent: `口袋清單 ${want.length}`}), btn('新增行程', () => open('place', t.id), 'small')),
     el('div', {className: 'chips'}, want.map(v => cal.source(el('button', {type: 'button', className: 'ev ' + get('places', v.placeId).type, textContent: get('places', v.placeId).name}), item(v)))),
     soft(want.length ? '長按拖進時間表。' : '想去但還沒決定哪天的地方，先放這裡。'));
   cal.setPocket(pocket);
@@ -809,7 +852,7 @@ const rateOf = t => c => c === t.currency ? +t.rate || 0 : 0;
 const totals = t => summary(expensesOf(t.id), crew(t).map(p => p.id), rateOf(t), t.backs);
 function costBar(t) {
   const list = expensesOf(t.id), sums = totals(t);
-  return el('section', {className: 'pocket cost'}, el('div', {className: 'between'}, el('h2', {textContent: '花費與分帳'}), el('a', {className: 'btn main', href: '#cost-' + t.id, textContent: '查看花費'})),
+  return el('section', {className: 'pocket cost'}, el('div', {className: 'between'}, el('h2', {textContent: '花費與分帳'}), el('a', {className: 'btn', href: '#cost-' + t.id, textContent: '查看花費'})),
     list.length ? el('p', {className: 'num', textContent: `${list.length} 筆，共 ${sums.map(g => money(g.total + g.ownTotal, g.currency)).join('＋')}`}) : null,
     soft('這趟旅程的所有花費、每人該出多少，以及最少要轉帳幾次。保險等行程外的花費也記在這裡。'));
 }
@@ -861,12 +904,12 @@ function costPage(t) {
       if (!n && +t.rate && backs.some(b => b.currency === HOME)) { toast('已經有用台幣還的紀錄，要先取消，才能改成分開結算。'); return; }
       if (await save([put('trips', {...t, currency: main, rate: n})])) toast(n ? '已換算成台幣一起結算' : '已改成各幣別分開結算');
     })), soft(foreign.length > 1 ? '一趟旅程可以換算一種外幣，其他外幣會分開結算。' : +t.rate ? '清空再套用，就會改成各幣別分開結算。' : '填了匯率，外幣會換成台幣一起結算；不填就分開結算。')),
-    (shared.length > 0 || backs.length > 0) && el('section', {}, el('div', {className: 'between'}, el('h2', {textContent: '怎麼轉帳'}), copyBtn('複製', '分帳結果', () => settleText(t))), sums.filter(g => g.total || g.transfers.length).map(g => el('div', {className: 'book settle'},
+    (shared.length > 0 || backs.length > 0) && el('section', {}, el('div', {className: 'between'}, el('h2', {textContent: '怎麼轉帳'}), copyBtn('複製', '分帳結果', () => settleText(t), 'small')), sums.filter(g => g.total || g.transfers.length).map(g => el('div', {className: 'book settle'},
       el('div', {className: 'between'}, el('h3', {textContent: mark(g) + '總共'}), el('b', {className: 'big num', textContent: money(g.total, g.currency)})),
       el('div', {className: 'paid'}, Object.keys(g.paid).filter(p => people.some(x => x.id === p) || g.paid[p]).map(p => el('div', {className: 'between num'}, el('span', {textContent: `${nameIn(t, p)}代墊`}), el('span', {textContent: money(g.paid[p] || 0, g.currency)})))),
       el('h3', {textContent: '轉帳建議'}), el('p', {textContent: g.transfers.length ? (backs.length ? `還有 ${g.transfers.length} 筆沒還` : `最少只要轉 ${g.transfers.length} 次`) : backs.length ? '全部還清了' : '已經結清，不用轉帳'}),
-      g.transfers.length > 0 && el('ul', {className: 'list'}, g.transfers.map(x => el('li', {className: 'transfer'}, transferLine(t, x), el('b', {className: 'big num', textContent: money(x.amount, g.currency)}), btn('已還', () => payBack(t, {...x, currency: g.currency}))))))),
-      backs.length > 0 && el('div', {className: 'book'}, el('h3', {textContent: '已經還的'}), el('ul', {className: 'list'}, backs.map(b => el('li', {className: 'transfer done'}, transferLine(t, b), el('span', {className: 'num', textContent: money(b.amount, b.currency)}), btn('取消', () => undoBack(t, b), 'text'), el('span', {className: 'soft num', textContent: `${short(b.date)} 還的`})))))),
+      g.transfers.length > 0 && el('ul', {className: 'list'}, g.transfers.map(x => el('li', {className: 'transfer'}, transferLine(t, x), el('b', {className: 'big num', textContent: money(x.amount, g.currency)}), btn('已還', () => payBack(t, {...x, currency: g.currency}), 'small')))))),
+      backs.length > 0 && el('div', {className: 'book'}, el('h3', {textContent: '已經還的'}), el('ul', {className: 'list'}, backs.map(b => el('li', {className: 'transfer done'}, transferLine(t, b), el('span', {className: 'num', textContent: money(b.amount, b.currency)}), btn('取消', () => undoBack(t, b), 'small'), el('span', {className: 'soft num', textContent: `${short(b.date)} 還的`})))))),
     el('section', {}, el('div', {className: 'between'}, el('h2', {textContent: '個人花費'}), btn('新增個人花費', () => open('expense', t.id, '', '', true))),
       own.length ? el('div', {className: 'book'}, el('ul', {className: 'list'}, own.map(e => expenseRow(t, e))), sums.flatMap(g => Object.keys(g.own).filter(p => g.own[p]).map(p => el('div', {className: 'between'}, el('h3', {textContent: `${nameIn(t, p)}${mark(g) && ` ${mark(g)}`}合計`}), el('b', {className: 'big num', textContent: money(g.own[p], g.currency)}))))) : soft('自己買的東西記在這裡，不會分給同行者。'))];
 }
@@ -875,7 +918,7 @@ function costPage(t) {
 function visitPage(v) {
   const t = get('trips', v.tripId), p = get('places', v.placeId), others = doneAt(p.id).filter(x => x.id !== v.id), n = v.date ? tripDays(t).indexOf(v.date) + 1 : 0, spent = expensesOf(t.id).filter(e => e.visitId === v.id).sort((a, b) => a.at - b.at);
   const when = v.date ? `${n ? `第 ${n} 天，` : ''}${short(v.date)}${v.time ? ` ${v.time} 到 ${toTime(Math.min(1439, toMin(v.time) + (v.mins || 60)))}` : '，未定時間'}` : '還在口袋清單';
-  head(p.name, {back: ['#trip-' + t.id, t.name], sub: when, action: btn('編輯', () => open('place', t.id, v.id)), art: v.status === 'done' ? el('div', {className: 'postage'}, stamp(tripStamp(t)), postmark(v.date, '去過')) : stamp(tripStamp(t))});
+  head(p.name, {back: backTo('#visit-' + v.id, ['#trip-' + t.id, t.name]), sub: when, action: btn('編輯', () => open('place', t.id, v.id), 'small'), art: v.status === 'done' ? el('div', {className: 'postage'}, stamp(tripStamp(t)), postmark(v.date, '去過')) : stamp(tripStamp(t))});
   return [
     p.type !== 'move' ? el('div', {className: 'row'}, mapLink(p)) : p.memo && el('p', {className: 'written', textContent: p.memo}),
     el('section', {}, el('h2', {textContent: '心得'}), v.status !== 'done' ? el('div', {className: 'between'}, soft('還沒去。去過之後可以評分、寫心得。'), btn('去過', () => open('done', v.id), 'main')) : el('div', {className: 'quote'}, postmark(v.date, '去過'), v.rating ? el('div', {}, soft(RATING), stars(v.rating)) : soft('還沒評分'), v.note ? el('p', {className: 'written', textContent: v.note}) : soft('還沒寫心得'))),
@@ -887,7 +930,7 @@ function planList(t) {
   const mine = visitsOf(t.id), want = mine.filter(v => v.status === 'want'), inTrip = tripDays(t);
   const days = tripDates(t);
   return [el('div', {className: 'plan'},
-    el('section', {className: 'pocket'}, el('div', {className: 'between'}, el('h2', {textContent: `口袋清單 ${want.length}`}), btn('新增行程', () => open('place', t.id), 'main')),
+    el('section', {className: 'pocket'}, el('div', {className: 'between'}, el('h2', {textContent: `口袋清單 ${want.length}`}), btn('新增行程', () => open('place', t.id), 'small')),
       want.length ? el('ul', {className: 'list'}, want.map(v => { const p = get('places', v.placeId); return el('li', {}, visitLink(v, p.name), soft([typeName(p), p.city, p.memo].filter(Boolean).join('，')), el('div', {className: 'row'}, btn('排入某一天', () => open('plan', v.id)))); })) : soft('想去但還沒決定哪天的地方，先放這裡。')),
     el('div', {style: 'display:grid;gap:28px;align-content:start'}, days.map(d => {
       const n = inTrip.indexOf(d), list = byDay(t.id, d), rows = list.map((v, i) => ({time: v.time, node: visitItem(v, i, list.length)}));
@@ -899,14 +942,31 @@ function planList(t) {
     })))];
 }
 
+// 整趟心得自動儲存：停下來 1 秒、離開欄位、切換頁面或離開網站時都會存
+let noteJob = null, noteTimer = 0, noteLine = Promise.resolve();
+const noteSay = text => { if ($('noteState')) $('noteState').textContent = text; };
+function typeNote(id, text) {
+  noteJob = {id, text}; noteSay('儲存中…');
+  clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 1000);
+}
+function flushNote() {
+  clearTimeout(noteTimer); if (!noteJob || !S) return;
+  const {id, text} = noteJob, t = get('trips', id); noteJob = null; if (!t) return;
+  t.note = text;   // 先放進畫面的資料，切換頁面時才不會閃回舊的
+  noteLine = noteLine.then(() => commit([put('trips', {...(S && get('trips', id) || t), note: text})])).then(() => { if (!noteJob) noteSay('已儲存'); }, () => {
+    if (!noteJob) noteJob = {id, text};   // 沒存成功就留著，下一次再試
+    noteSay('還沒存到，文字還在，稍後會再試一次'); clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 5000);
+  });
+}
 function memory(t) {
   const done = visitsOf(t.id).filter(v => v.status === 'done').sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order), days = [...new Set(done.map(v => v.date))];
-  const note = el('textarea', {id: 'tripNote', value: t.note || '', placeholder: '這趟旅程最想記得的事', maxLength: 2000});
+  const state = el('p', {id: 'noteState', className: 'soft', role: 'status', textContent: t.note ? '已儲存' : '停下來就會自動儲存'});
+  const note = el('textarea', {id: 'tripNote', value: t.note || '', placeholder: '這趟旅程最想記得的事', maxLength: 2000, oninput: () => typeNote(t.id, note.value), onblur: () => { flushNote(); if (stale) setTimeout(() => { if (stale && !$('dlg').open) draw(); }); }});
   return [el('section', {}, el('h2', {textContent: '相簿'}), album(t)),
-    el('section', {}, el('label', {htmlFor: 'tripNote', className: 'letter'}, '寫給未來的自己', note), el('div', {}, btn('儲存心得', async () => { if (await save([put('trips', {...t, note: note.value.trim()})])) toast('已儲存'); }, 'main'))),
+    el('section', {}, el('label', {htmlFor: 'tripNote', className: 'letter'}, '寫給未來的自己', note), state),
     ...(days.length ? days.map(d => el('section', {}, el('h2', {textContent: short(d)}), el('div', {className: 'notes'}, done.filter(v => v.date === d).map(v => {
       const p = get('places', v.placeId);
-      return el('article', {className: 'quote'}, postmark(v.date, '去過'), el('h3', {textContent: p.name}), v.rating ? stars(v.rating) : null, v.note && el('p', {className: 'written', textContent: v.note}), el('div', {}, btn('編輯', () => open('place', t.id, v.id), 'text')));
+      return el('article', {className: 'quote'}, postmark(v.date, '去過'), el('h3', {textContent: p.name}), v.rating ? stars(v.rating) : null, v.note && el('p', {className: 'written', textContent: v.note}), el('div', {}, btn('編輯', () => open('place', t.id, v.id), 'small')));
     })))) : [el('section', {}, el('h2', {textContent: '還沒有回憶'}), soft('在行程裡按「去過」，就會蓋上郵戳，出現在這裡。'))])];
 }
 
@@ -914,15 +974,28 @@ let stale = false;   // 其他裝置有新資料，但現在正在填表單或�
 function draw() {
   if (!S) return;
   stale = false;
-  // 重畫時保留還沒儲存的整趟心得
-  const typed = $('tripNote'), unsaved = typed && typed.value !== typed.defaultValue ? typed.value : null, where = typed?.dataset.trip;
+  flushNote();
   const h = location.hash.slice(1), t = h.startsWith('trip-') && get('trips', h.slice(5));
   const v = h.startsWith('visit-') && get('visits', h.slice(6));
   const c = h.startsWith('cost-') && get('trips', h.slice(5));
   const nodes = t ? trip(t) : c ? costPage(c) : v ? visitPage(v) : h.startsWith('country-') && (h === 'country-none' || Object.hasOwn(COUNTRIES, h.slice(8))) ? country(h.slice(8)) : home();
   $('view').replaceChildren(...nodes.filter(Boolean));
-  const now = $('tripNote');
-  if (now) { now.dataset.trip = t.id; now.defaultValue = t.note || ''; now.value = unsaved !== null && where === t.id ? unsaved : t.note || ''; }
+  adding = t || c || null; fab.hidden = !adding; document.body.classList.toggle('hasfab', !!adding);
+}
+
+/* ---------- 右下角的「＋」：旅程和花費頁 ---------- */
+let adding = null;
+const fab = btn('＋', () => { const t = adding; menu(t.name, [['新增行程', () => open('place', t.id)], ['記一筆花費', () => open('expense', t.id)], ['記個人花費', () => open('expense', t.id, '', '', true)]]); }, 'main fab');
+fab.setAttribute('aria-label', '新增行程或花費'); fab.hidden = true; $('app').append(fab);
+
+/* ---------- 返回：從哪裡進來就回到哪裡 ---------- */
+const level = h => /^#(visit|cost)-/.test(h) ? 3 : h.startsWith('#trip-') ? 2 : h.startsWith('#country-') ? 1 : 0;
+const cameFrom = {}, seen = {};   // cameFrom[頁面] 是從哪一頁進來；seen[頁面] 是離開時的分頁和捲動位置
+function backTo(here, normal) {
+  const h = cameFrom[here]; if (h === undefined) return normal;
+  if (level(h) === 0) return ['#home', '首頁'];
+  if (level(h) === 1) return [h, countryName(h.slice(9) === 'none' ? '' : h.slice(9))];
+  const t = get('trips', h.slice(6)); return t ? [h, t.name] : normal;
 }
 
 /* ---------- 登入頁 ---------- */
@@ -938,18 +1011,17 @@ function lock() {
 [['s1', 'castle'], ['s2', 'gate'], ['s3', 'fuji'], ['s4', 'tower']].forEach(([id, key]) => $(id).append(stamp(key)));
 $('loginMark').append(postmark(today(), '今天'));
 /* ---------- 啟動 ---------- */
-let from = {hash: '', tab: '', y: 0};
-document.addEventListener('scroll', () => { if (location.hash.startsWith('#trip-')) from = {hash: location.hash, tab, y: scrollY}; }, {passive: true});
+document.addEventListener('scroll', () => { seen[location.hash || '#home'] = {tab, y: scrollY}; }, {passive: true});
 window.addEventListener('hashchange', e => {
-  // 從地點分頁返回時，回到原本的分頁和捲動位置
-  const was = new URL(e.oldURL).hash;
-  const sub = x => x.startsWith('#visit-') || x.startsWith('#cost-');
-  if (sub(was) && location.hash.startsWith('#trip-')) {
-    const keep = from.hash === location.hash ? {...from} : {tab: 'plan', y: 0};
-    if ($('dlg').open) $('dlg').close(); tab = keep.tab || 'plan'; draw(); scrollTo(0, keep.y); return;
-  }
-  if (was.startsWith('#trip-') && sub(location.hash)) from = {hash: was, tab, y: from.hash === was ? from.y : 0};
-  tab = ''; if ($('dlg').open) $('dlg').close(); draw(); scrollTo(0, 0); });
+  const was = new URL(e.oldURL).hash || '#home', now = location.hash || '#home', up = level(now) < level(was);
+  if (level(now) > level(was)) { cameFrom[now] = was; seen[was] = {tab, y: seen[was]?.y || 0}; }
+  else if (level(now) === level(was) && was in cameFrom) cameFrom[now] = cameFrom[was];
+  const keep = up && seen[now];   // 往回走時，回到原本的分頁和捲動位置
+  if ($('dlg').open) $('dlg').close();
+  tab = keep ? keep.tab : up && level(was) === 3 && level(now) === 2 ? 'plan' : ''; draw(); scrollTo(0, keep ? keep.y : 0);
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushNote(); else if (S && level(location.hash) === 0 && !$('dlg').open && document.activeElement?.id !== 'q') draw(); });   // 回到首頁時更新「下一站」
+addEventListener('pagehide', flushNote);
 $('reset').onclick = async () => { try { await reset(); } catch {} S = await load({}); location.hash = 'home'; draw(); toast('已恢復範例資料'); };
 for (const e of document.querySelectorAll('[data-preview]')) e.hidden = live;
 const loginNote = text => { $('loginNote').textContent = text; $('loginNote').hidden = !text; };
@@ -966,7 +1038,7 @@ function start(old) {
     loginNote('打開信件中…'); $('signIn').disabled = true;
     try {
       S = await load({
-        onChange: data => { S = data; if ($('dlg').open || document.body.classList.contains('dragging')) stale = true; else draw(); },
+        onChange: data => { S = data; if (noteJob) { const t = get('trips', noteJob.id); if (t) t.note = noteJob.text; } if ($('dlg').open || document.body.classList.contains('dragging') || ['tripNote', 'q'].includes(document.activeElement?.id)) stale = true; else draw(); },
         onFail: e => toast(`剛才的變更沒有存進雲端，已還原。${reason(e)}`)
       });
     } catch (e) { loginNote(reason(e) + (/permission-denied/.test(e?.code) && user.email ? `目前登入的是 ${user.email}` : '')); return; } finally { $('signIn').disabled = false; }

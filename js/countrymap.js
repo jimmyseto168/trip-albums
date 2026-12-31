@@ -1,8 +1,8 @@
 import {countryData, world, middle, locate, INK, needFont, label, placer, animate, gestures} from './geo.js';
 
 // cities：[{name, done, trips}]，spots：手動標過的位置 [{name, lng, lat}]
-// onCity(city) 點城市時呼叫；onPlace(name, lng, lat) 手動標位置時呼叫
-export function countryMap({el, code, name, cities, spots, onCity, onPlace}) {
+// onCity(city) 點城市時呼叫；onPlace(name, lng, lat) 手動標位置時呼叫；onReset(name) 改回地圖原本的位置
+export function countryMap({el, code, name, cities, spots, onCity, onPlace, onReset}) {
   const canvas = el('canvas', {role: 'img', 'aria-label': `${name}行政區地圖`}), ctx = canvas.getContext('2d');
   const pins = el('div', {className: 'pins'}), tip = el('p', {className: 'maptip', textContent: '攤開地圖中…', role: 'status'}), missing = el('div', {className: 'row', hidden: true});
   const tool = (text, title, onclick) => el('button', {type: 'button', textContent: text, 'aria-label': title, onclick});
@@ -63,7 +63,18 @@ export function countryMap({el, code, name, cities, spots, onCity, onPlace}) {
   function zoom(f, x = W / 2, y = H / 2) { const k = Math.min(16, Math.max(.7, v.k * f)), r = k / v.k; v = {k, x: x - (x - v.x) * r, y: y - (y - v.y) * r}; queue(); }
   function glide(f) { let last = 0; const L = Math.log(f); return animate(350, t => { zoom(Math.exp(L * (t - last))); last = t; }).then(() => lock()); }
   function home(ms) { const a = {...v}; return animate(ms, t => { v = {k: a.k + (1 - a.k) * t, x: a.x * (1 - t), y: a.y * (1 - t)}; queue(); }).then(() => lock()); }
-  const hint = () => { tip.textContent = placing ? `點一下「${placing}」在地圖上的位置` : '雙指放大，看更多行政區'; };
+  const hint = () => { tip.textContent = placing ? `點一下「${placing}」在地圖上的位置` : '雙指放大，看更多行政區'; box.classList.toggle('placing', !!placing); lock(); options(); };
+  // 地圖下面的按鈕：標出找不到的城市，或把標錯的重新標一次
+  let fixing = false;
+  const choice = (textContent, onclick) => el('button', {type: 'button', textContent, onclick});
+  const mark = name => { placing = name; fixing = false; hint(); box.scrollIntoView({block: 'center'}); };
+  function options() {
+    const lost = marks.filter(m => !m.at), set = marks.filter(m => m.at), spot = placing && spots.some(s => s.name === placing);
+    missing.hidden = !marks.length;
+    missing.replaceChildren(...(placing ? [spot && locate(placing, data) && choice('用地圖原本的位置', () => { const n = placing; placing = null; hint(); onReset(n); }), choice('取消', () => { placing = null; hint(); })]
+      : fixing ? [el('span', {textContent: '哪個城市要重新標記？'}), ...set.map(m => choice(m.city.name, () => mark(m.city.name))), choice('取消', () => { fixing = false; options(); })]
+      : [...(lost.length ? [el('span', {textContent: '地圖上還找不到：'}), ...lost.map(m => choice(`標出${m.city.name}`, () => mark(m.city.name)))] : []), set.length > 0 && choice('重新標記城市', () => { fixing = true; options(); })]).filter(Boolean));
+  }
   function tap(x, y) {
     if (!placing) {
       const m = marks.filter(m => m.at).map(m => [Math.hypot(m.x - x, m.y - y), m]).sort((a, b) => a[0] - b[0])[0];
@@ -88,8 +99,6 @@ export function countryMap({el, code, name, cities, spots, onCity, onPlace}) {
       });
       pins.replaceChildren(...marks.filter(m => m.at).map(m => m.node));
       for (const m of marks) if (m.at && m.city.done) { const f = data.regions.find(f => d3.geoContains(f, m.at)); if (f) been.add(f); }
-      const lost = marks.filter(m => !m.at);
-      if (lost.length) { missing.hidden = false; missing.replaceChildren(el('span', {textContent: '地圖上還找不到：'}), ...lost.map(m => el('button', {type: 'button', textContent: `標出${m.city.name}`, onclick: () => { placing = m.city.name; hint(); lock(); box.scrollIntoView({block: 'center'}); }}))); }
       hint(); if (W) fit(); queue();
       around = await world(true); queue();
     } catch { tip.textContent = '地圖沒有載入成功，請重新整理。'; }

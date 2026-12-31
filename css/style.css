@@ -172,7 +172,8 @@ textarea{min-height:88px;resize:vertical}
 .days .end::before{content:"";position:absolute;z-index:-1;width:42px;height:42px;left:50%;top:50%;margin:-21px;border-radius:50%;background:var(--red);box-shadow:inset 0 0 0 2px var(--red),inset 0 0 0 3.5px #fbf6ec}
 
 /* 行程日曆 */
-.switch{display:flex;width:fit-content;border:1.5px solid var(--ink);border-radius:4px;overflow:hidden;margin-bottom:-16px}
+.switch{display:flex;width:fit-content;border:1.5px solid var(--ink);border-radius:4px;overflow:hidden}
+.planbar{margin-bottom:-16px}
 .switch button{border:0;border-radius:0;background:none}
 .switch [aria-pressed=true]{background:var(--ink);color:#fff}
 .plan.calendar{gap:20px}
@@ -193,6 +194,7 @@ textarea{min-height:88px;resize:vertical}
 .ev small{display:block;font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
 .ev.at{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;box-shadow:0 1px 4px #322a1c40}
 .ev.shop{background:#f4d9a4;border-color:#dcb566}.ev.sight{background:#cfe2d4;border-color:#96b9a0}
+.ev.move{background:#d3dfe8;border-color:#93aec2}
 .ev.done{background:#fffdf6;border:2px solid var(--red);color:#8e2c1a}
 .ev.fixed{background:var(--blue);color:#fff;font-weight:400;cursor:pointer;font-size:15px}
 .grip{position:absolute;left:0;right:0;bottom:0;height:14px;cursor:ns-resize;touch-action:none}
@@ -232,7 +234,10 @@ textarea{min-height:88px;resize:vertical}
 .big{font-size:24px;color:var(--red)}
 .each{display:grid;gap:2px}.each .soft span{color:inherit}.each>div:first-child b{font-size:20px}
 .each .between{flex-wrap:nowrap}
-.transfer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:19px}
+.transfer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;font-size:19px}
+.transfer .who{display:flex;flex-wrap:wrap;gap:2px 8px;overflow-wrap:anywhere}
+.transfer .soft{grid-column:1/-1}
+.transfer.done .who,.transfer.done .num{opacity:.85;font-weight:400}
 .expense>b{flex:none}.expense>span{flex:1}
 .field p.soft{font-weight:400}
 
@@ -254,3 +259,25 @@ textarea{min-height:88px;resize:vertical}
 .stamps .stamp{width:72px}
 .stamps button[aria-pressed=true]{border-color:var(--red);background:#fff;font-weight:700}
 .field summary{min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--blue);cursor:pointer}
+.placing .pins{opacity:.35}.placing .pin{pointer-events:none}
+.placing canvas{cursor:crosshair}
+
+/* 待辦清單 */
+[type=checkbox]{appearance:none;flex:none;width:28px;height:28px;min-height:0;margin:0;padding:0;border:2px solid var(--blue);border-radius:4px;background:#fffdf6;cursor:pointer;display:grid;place-items:center}
+[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
+[type=checkbox]:checked::after{content:"";width:7px;height:14px;margin-top:-3px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.todogroup{display:grid;gap:6px}.todogroup h3{font-size:22px}.todos{display:grid;gap:18px}
+.todo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:start}
+.todo label{display:flex;gap:12px;align-items:flex-start;padding-block:8px;font-weight:400;cursor:pointer}
+.todo label>span{display:grid;gap:2px;overflow-wrap:anywhere;min-width:0}.todo b{font-size:19px;line-height:1.45}.todo .soft{white-space:pre-line}
+.todo .act{display:flex;align-items:center;gap:12px}
+.todo>.row{grid-column:1/-1;padding-left:40px}.todo>.row a{color:var(--blue);min-height:44px;display:inline-flex;align-items:center}
+.todo.done b{text-decoration:line-through;color:var(--soft,#5b6672);font-weight:400}
+
+/* 複製 */
+.small{flex:none;min-height:40px;padding:4px 14px;font-size:16px}
+.fact dd.between{flex-wrap:nowrap;padding-block:0;align-items:center}.fact dd .small{margin-block:4px}
+.fact dd.between span{overflow-wrap:anywhere}
+.day>h3{display:flex;align-items:baseline;flex-wrap:wrap}.day>h3 .small{margin-left:auto}
+.copyarea{min-height:240px}

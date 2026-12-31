@@ -6,9 +6,9 @@
 // places   {id, name, type, country, city, memo}      一間店只存一份
 // visits   {id, tripId, placeId, status, date, time, mins, order, rating, note}  每次造訪各一筆；mins 停留分鐘，rating 0 到 5 可有小數
 //          status: want 口袋清單 / planned 已排入 / done 去過
-// bookings {id, tripId, kind, title, ...}   kind: flight / hotel / other
+// bookings {id, tripId, kind, title, ...}   kind: flight / hotel，待辦事項是 transport / insurance / other {title, memo, done, visitId}
 // expenses {id, tripId, visitId, bookingId, title, amount, currency, payer, shares: {人: 金額}, fixed: [自訂金額的人], personal, at}   金額是最小單位的整數
-//          trips.people 是同行者 [{id, name}]，自己的代號固定是 me；trips.currency、trips.rate 是外幣和匯率
+//          trips.people 是同行者 [{id, name}]，自己的代號固定是 me；trips.currency、trips.rate 是外幣和匯率；trips.backs 是已還的轉帳 [{id, from, to, amount, currency, date}]
 // spots    {id, country, name, lng, lat}   地圖找不到、由使用者手動標出的城市
 
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';

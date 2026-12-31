@@ -33,15 +33,21 @@ function convert(map, rate, c) {
   return Object.fromEntries(rows.map(r => [r.p, r.low]));
 }
 // 統計：每種幣別各一組；有匯率的外幣併進台幣
-export function summary(expenses, people, rateOf) {
+// backs：已經還掉的轉帳 [{from, to, amount, currency}]，會從還要轉的金額裡扣掉
+export function summary(expenses, people, rateOf, backs = []) {
   const zero = () => Object.fromEntries(people.map(p => [p, 0])), groups = {};
   for (const e of expenses) {
-    const rate = e.currency === HOME ? 1 : rateOf(e.currency), c = rate ? HOME : e.currency, g = groups[c] ??= {currency: c, shared: zero(), paid: zero(), own: zero()};
+    const rate = e.currency === HOME ? 1 : rateOf(e.currency), c = rate ? HOME : e.currency, g = groups[c] ??= {currency: c, shared: zero(), paid: zero(), own: zero(), back: {}};
     const add = (to, map) => { for (const [p, n] of Object.entries(rate && e.currency !== HOME ? convert(map, rate, e.currency) : map)) to[p] = (to[p] || 0) + n; };
     if (e.personal) add(g.own, {[e.payer]: e.amount}); else { add(g.shared, e.shares); add(g.paid, {[e.payer]: e.amount}); }
   }
+  for (const b of backs) {
+    const rate = b.currency === HOME ? 1 : rateOf(b.currency), c = rate ? HOME : b.currency, n = rate && b.currency !== HOME ? Math.round(b.amount / unit(b.currency) * rate) : b.amount;
+    const g = groups[c] ??= {currency: c, shared: zero(), paid: zero(), own: zero(), back: {}};
+    g.back[b.from] = (g.back[b.from] || 0) + n; g.back[b.to] = (g.back[b.to] || 0) - n;
+  }
   const sum = m => Object.values(m).reduce((a, b) => a + b, 0);
-  return Object.values(groups).sort((a, b) => (b.currency === HOME) - (a.currency === HOME)).map(g => ({...g, total: sum(g.shared), ownTotal: sum(g.own), transfers: settle(Object.fromEntries(Object.keys(g.paid).map(p => [p, g.paid[p] - (g.shared[p] || 0)])))}));
+  return Object.values(groups).sort((a, b) => (b.currency === HOME) - (a.currency === HOME)).map(g => ({...g, total: sum(g.shared), ownTotal: sum(g.own), transfers: settle(Object.fromEntries(Object.keys({...g.paid, ...g.shared, ...g.back}).map(p => [p, (g.paid[p] || 0) - (g.shared[p] || 0) + (g.back[p] || 0)])))}));
 }
 // 最少轉帳次數：把人拆成最多組「自己就能結清」的小組，每組 n 人只要 n-1 次
 export function settle(balance) {
